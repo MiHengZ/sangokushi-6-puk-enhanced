@@ -1,0 +1,13 @@
+# Packages go under GitHub Releases, not in the repository
+release/
+*.zip
+*.exe
+*.patch
+
+# Game files (Koei Tecmo) and files built from them
+*.EN
+*.S6
+*.xlsx
+
+Thumbs.db
+desktop.ini
