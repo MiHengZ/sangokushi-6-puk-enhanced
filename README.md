@@ -9,14 +9,14 @@ with Power Up Kit* (三國志VI with パワーアップキット, Steam).**
 
 **[Download the latest release](../../releases/latest)**
 
+![Scenario Editor](docs/screenshots/02_scenario_editor.png)
+
 | | |
 |:-:|:-:|
-| ![Launcher](docs/screenshots/01_launcher.png) | ![Scenario Editor](docs/screenshots/02_scenario_editor.png) |
-| The launcher | Scenario Editor |
+| ![Launcher](docs/screenshots/01_launcher.png) | ![Mods](docs/screenshots/05_mods.png) |
+| The launcher | Mods |
 | ![Portrait Editor](docs/screenshots/03_portrait_editor.png) | ![Save Files](docs/screenshots/04_save_files.png) |
 | Portrait Editor | Save Files |
-| ![Select Scenario](docs/screenshots/05_select_scenario.png) | ![Select Ruler](docs/screenshots/06_select_ruler.png) |
-| The included scenario in the list | Its rulers |
 
 ## Features
 
@@ -43,8 +43,13 @@ with Power Up Kit* (三國志VI with パワーアップキット, Steam).**
 - Export saves to a `.zip` file and import them on another PC. If a slot is in use, both saves are
   shown side by side.
 - Also covers created officers and treasures, and the events you have unlocked.
-- Shows how much of the game's Steam Cloud space is used, since Steam reports a sync error when it
-  is full.
+- Shows how much of the game's Steam Cloud space is used.
+
+> [!WARNING]
+> **The game has very little Steam Cloud space: about 3 MB, enough for only four campaign saves**, even
+> though it has ten save slots. If you go over that, Steam reports a sync error. This is a limit of the
+> game on Steam, with or without this launcher. Keep an eye on the space shown in Save Files, and
+> export the saves you want to keep before you delete them.
 
 ### Mods
 - Tick the mods you want, set their order and start the game. The launcher warns you when two of them
