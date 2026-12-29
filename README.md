@@ -15,6 +15,8 @@ support for *Romance of the Three Kingdoms VI with Power Up Kit* (三國志VI wi
 |:-:|:-:|
 | ![Launcher](docs/screenshots/01_launcher.png) | ![Mods](docs/screenshots/05_mods.png) |
 | The launcher | Mods |
+| ![Game Rules](docs/screenshots/06_game_rules.png) | ![Select Ruler](docs/screenshots/07_select_ruler.png) |
+| Game Rules | 45 rulers in The Heroes Assemble 51 |
 | ![Portrait Editor](docs/screenshots/03_portrait_editor.png) | ![Save Files](docs/screenshots/04_save_files.png) |
 | Portrait Editor | Save Files |
 
