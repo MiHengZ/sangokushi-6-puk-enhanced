@@ -26,7 +26,7 @@ namespace San6Launcher
         static Rule[] Expand(params Rule[] a) { List<Rule> l = new List<Rule>(); foreach (Rule r in a) { l.Add(r); if (r.Advanced != null) l.Add(r.Advanced); } return l.ToArray(); }
 
         public static readonly Rule[] All = Expand(
-            P(0, "ReinforceMonths", "No reinforcements against a small player for", "months", 0, 1200, 24, 0, "Computer armies at war with you get no reinforcements while you hold few cities (next rule). 0 = always possible."),
+            P(0, "ReinforceMonths", "No reinforcements against a small player for", "months", 0, 1200, 24, 0, "Computer armies attacking you get no reinforcements while you hold few cities (next rule). 0 = no limit."),
             R(0, "ReinforceCities", "A player is small with up to", "cities", 1, 50, 3, "For the rule above."),
             P(0, "PlotOfficers", "Officers a computer ruler uses for plots", "a month", 1, 10, 1, 2, "For each kind of plot: enticing, rumours, incitement, revolts, infiltration."),
             P(0, "PlotMinChance", "Computer plots against you: chance at least", "%", 0, 100, 30, 50, "Below this chance of success the computer does not try. Higher = fewer attempts, but more of them succeed."),
@@ -247,7 +247,7 @@ namespace San6Launcher
             Label head = new Label { Text = "Changes to the rules of the English version. They also count for games you have already started, for you and the computer." };
             head.SetBounds(12, 10, 736, 20); Controls.Add(head);
             TabControl tabs = new TabControl(); tabs.SetBounds(12, 34, 736, 554); Controls.Add(tabs);
-            Dictionary<string, int> d = GameRules.Load(gameDir);
+            Dictionary<string, int> d = GameRules.Load(gameDir); int tallest = 0;
             foreach (string g in GameRules.Groups)
             {
                 TabPage page = new TabPage(g); page.UseVisualStyleBackColor = true; page.AutoScroll = true; tabs.TabPages.Add(page); int y = 10;
@@ -273,10 +273,14 @@ namespace San6Launcher
                     Label h = new Label { Text = r.Help, ForeColor = SystemColors.GrayText }; int lines = r.Help.Length > 112 ? 2 : 1; h.SetBounds(12, y + 22, 690, 17 * lines); page.Controls.Add(h);
                     y += 29 + 17 * lines;
                 }
+                tallest = Math.Max(tallest, y);
             }
-            state.SetBounds(12, 598, 340, 26); state.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(state);
+            // tall enough for the longest page; a page only scrolls when the screen is too small
+            int more = Math.Min(tallest + 34, Screen.FromPoint(Cursor.Position).WorkingArea.Height - 50 - (ClientSize.Height - tabs.Height)) - tabs.Height;
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + more); tabs.Height += more;
+            state.SetBounds(12, 598 + more, 340, 26); state.TextAlign = ContentAlignment.MiddleLeft; Controls.Add(state);
             Button reset = new Button { Text = "Original Values" }, ok = new Button { Text = "OK", DialogResult = DialogResult.OK }, no = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel };
-            reset.SetBounds(416, 598, 130, 28); ok.SetBounds(558, 598, 90, 28); no.SetBounds(658, 598, 90, 28);
+            reset.SetBounds(416, 598 + more, 130, 28); ok.SetBounds(558, 598 + more, 90, 28); no.SetBounds(658, 598 + more, 90, 28);
             reset.Click += delegate { Dictionary<string, int> s = GameRules.Stock(); foreach (Rule r in GameRules.All) Put(r, s[r.Key]); };
             Controls.Add(reset); Controls.Add(ok); Controls.Add(no); AcceptButton = ok; CancelButton = no;
             FormClosing += delegate(object s, FormClosingEventArgs e)
