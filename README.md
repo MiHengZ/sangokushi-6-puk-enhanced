@@ -1,7 +1,7 @@
 # RTK VI Enhanced
 
-**Scenario Editor, Portrait Editor, Save Manager and mod support for *Romance of the Three Kingdoms VI
-with Power Up Kit* (三國志VI with パワーアップキット, Steam).**
+**Scenario Editor, Portrait Editor, Save Manager, changeable game rules, room for 51 factions and mod
+support for *Romance of the Three Kingdoms VI with Power Up Kit* (三國志VI with パワーアップキット, Steam).**
 
 > **Includes the English Patch 1.6.4.** You don't need to install the patch separately. For details
 > about the translation, see its own page:
@@ -30,6 +30,27 @@ with Power Up Kit* (三國志VI with パワーアップキット, Steam).**
 - A Check tab lists anything that would cause trouble in the game, and **Test in Game** starts the
   scenario right away.
 - Share scenarios as a single `.zip` file. New portraits they use are included.
+
+### Game Rules (new in 2.0)
+Change the rules of the game in one window. Every rule shows its original value.
+- **Difficulty:** what sets Beginner and Advanced apart, with a separate value for each: plots,
+  recruiting, the vigor of the computer's officers, reinforcements, the Emperor's decrees and more.
+- **Disasters:** how often epidemics, locusts, typhoons, floods, and good and poor harvests happen.
+- **Dreams and discontent:** how fast officers become discontented, and how well you can calm them.
+- **Titles:** what it takes to become Duke, King and Emperor.
+- **New factions:** when free officers seize a city and found a faction of their own.
+- **Tribes:** how often they attack, how strong they are, and whether they keep the cities they take.
+
+The rules work in new games and in games you have already started, with or without mods.
+
+### 51 factions (new in 2.0)
+- The original game has room for 21 rulers and the 6 tribes. Tick **51 factions** in the Mods window and
+  every one of the 45 cities can have its own ruler, with 24 new flags.
+- The Select Ruler window gets pages when a scenario has more than 18 rulers.
+- The Scenario Editor can make such scenarios. They are marked **[51]**, because they only work with
+  this setting.
+- These games have ten save slots of their own, separate from your normal saves. They are not in the
+  Steam Cloud; use Export in Save Files to keep a copy.
 
 ### Portrait Editor
 - Replace any of the game's 684 portraits, or add up to 300 new ones for created officers and
@@ -60,10 +81,18 @@ with Power Up Kit* (三國志VI with パワーアップキット, Steam).**
 - With mods on, a bug of the original game is fixed as well: it no longer freezes when a city is
   defended by an officer without soldiers.
 
-### Included scenario: The Heroes Assemble
-Heroes from 184 to 263 start side by side in January 184, one city per ruler. It is modelled on the
-fictional scenario of the same name in *Romance of the Three Kingdoms 8 Remake*. Tick it in **Mods**
-and it appears as Scenario 11.
+### Included scenarios
+All of them are off until you tick them in **Mods**. They then follow the ten original scenarios in
+Select Scenario.
+
+| Scenario | Rulers | Needs "51 factions" |
+|---|:-:|:-:|
+| **The Heroes Assemble:** heroes from 184 to 263 start side by side in January 184, one city per ruler | 21 | No |
+| **The Heroes Assemble 51:** the same idea, with a ruler in every city | 45 | Yes |
+| **51 Factions Test:** the first campaign (184), with a ruler in every city | 45 | Yes |
+
+Both versions of The Heroes Assemble are modelled on the fictional scenario of the same name in
+*Romance of the Three Kingdoms 8 Remake*.
 
 ## Installing
 
@@ -78,6 +107,8 @@ You need the Steam version of the game and Windows with the .NET Framework 4 (in
    line the installer shows (it is already on your clipboard).
 4. Press **Play** in Steam and pick **English** at the top right of the launcher.
 
+**Updating from version 1.0:** install the new version over it. Your saves, settings and mods are kept.
+
 If you already have the English Patch, install this over it. Your saves and settings are kept.
 Installing a separate release of the patch later puts its simple launcher back; install
 RTK VI Enhanced again to return to this one.
@@ -87,6 +118,8 @@ Steam. The `Mods` folder stays, so your scenarios and portraits are not lost.
 
 ## Good to know
 
+- In scenarios with more than 18 rulers, the three New Ruler buttons of Select Ruler turn the pages
+  instead.
 - The tools and mods work with the English version. The Japanese version and its launcher buttons stay
   as they are, and you can switch between the two at any time.
 - Windows Security (Defender) may report the launcher as a trojan. This is a false positive: it is a
@@ -105,7 +138,7 @@ Bug reports with a screenshot are welcome in [Issues](../../issues).
 | Path | Contents |
 |---|---|
 | [`docs/MODS.md`](docs/MODS.md) | The mod format, for editing the text files by hand |
-| `mods/` | The included scenario |
+| `mods/` | The included scenarios |
 | `source/` | Source code of the launcher, the editors and the installer (C#), with `build_release.bat` |
 
 `build_release.bat` uses the C# compiler that comes with Windows. The installer also needs

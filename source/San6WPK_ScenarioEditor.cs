@@ -57,12 +57,20 @@ namespace San6Launcher
         static readonly int[] colors = {
             0x2F6FDE, 0x2EA043, 0xD93025, 0xE8B800, 0x8E44AD, 0xE67E22, 0x16A5A5, 0xD6589F, 0x7A8B2A, 0x795548, 0x5DADE2, 0xA3D977,
             0xFF8A80, 0xB39DDB, 0x00695C, 0x9E1F4F, 0x3F51B5, 0xC0A060, 0x607D8B, 0xF06292, 0x4E342E, 0xBFA98A, 0xA68F6E, 0x8D7B5E, 0xC9B79C, 0x9A8866, 0xB5A27F };
-        public static Color FactionColor(int f) { return f < 0 ? Color.FromArgb(235, 235, 235) : Color.FromArgb(unchecked((int)0xFF000000) | colors[f % colors.Length]); }
+        public static Color FactionColor(int f) { return f < 0 ? Color.FromArgb(235, 235, 235) : f >= Factions51.Stock ? Color.FromArgb(255, Factions51.Flags[f - Factions51.Stock].A) : Color.FromArgb(unchecked((int)0xFF000000) | colors[f]); }
+        /// A square in the colour of the faction. The additional ones look like their flags in the game, some have two colours.
+        public static void Fill(Graphics g, int f, RectangleF r)
+        {
+            using (SolidBrush b = new SolidBrush(FactionColor(f))) g.FillRectangle(b, r); if (f < Factions51.Stock) return;
+            Factions51.Flag x = Factions51.Flags[f - Factions51.Stock]; if (x.Kind == ' ') return;
+            RectangleF q = x.Kind == 'h' ? new RectangleF(r.X, r.Y + r.Height / 2, r.Width, r.Height / 2) : x.Kind == 'f' ? new RectangleF(r.X + r.Width / 2, r.Y, r.Width / 2, r.Height) : new RectangleF(r.X, r.Y + r.Height / 3, r.Width, r.Height / 3);
+            using (SolidBrush b = new SolidBrush(Color.FromArgb(255, x.B))) g.FillRectangle(b, q);
+        }
         public static Bitmap Swatch(int f)
         {
             Bitmap b = new Bitmap(16, 16);
-            using (Graphics g = Graphics.FromImage(b)) using (SolidBrush br = new SolidBrush(FactionColor(f)))
-            { g.FillRectangle(br, 2, 2, 12, 12); g.DrawRectangle(Pens.DimGray, 2, 2, 11, 11); }
+            using (Graphics g = Graphics.FromImage(b))
+            { Fill(g, f, new RectangleF(2, 2, 12, 12)); g.DrawRectangle(Pens.DimGray, 2, 2, 11, 11); }
             return b;
         }
     }
@@ -179,7 +187,7 @@ namespace San6Launcher
             foreach (ModInfo m in mods) foreach (NewScenario s in EditorScenario.Editable(m))
                 {
                     int k = Array.IndexOf(ModEngine.CampaignFiles, s.Base); bool o = EditorScenario.IsOriginal(m, s);
-                    ListViewItem i = new ListViewItem(new string[] { o ? (k + 1) + "  " + s.Title : s.Title, m.Name, k < 0 ? "?" : o ? "" : EditorData.Scenarios[k] }, o ? changed : own);
+                    ListViewItem i = new ListViewItem(new string[] { (o ? (k + 1) + "  " + s.Title : s.Title) + (ModEngine.NeedsWide(s.Changes) ? "  [51]" : ""), m.Name, k < 0 ? "?" : o ? "" : EditorData.Scenarios[k] }, o ? changed : own);
                     i.Tag = new object[] { m, s }; if (m.Errors.Count > 0) i.ForeColor = Color.Firebrick; list.Items.Add(i);
                 }
             if (originals) for (int k = 0; k < 10; k++) { ListViewItem i = new ListViewItem(new string[] { (k + 1) + "  " + EditorData.Scenarios[k], "", "" }, stock); i.Tag = ModEngine.CampaignFiles[k]; list.Items.Add(i); }
@@ -494,7 +502,7 @@ namespace San6Launcher
                 {
                     PointF p = At(c); int o = S.Owner(c); float r = c == Selected ? 9 : 7; bool cap = o >= 0 && S.Exists(o) && S.Capital(o) == c;
                     RectangleF box = new RectangleF(p.X - r, p.Y - r, 2 * r, 2 * r);
-                    using (SolidBrush b = new SolidBrush(GameArt.FactionColor(o))) g.FillRectangle(b, box);
+                    GameArt.Fill(g, o, box);
                     using (Pen pen = new Pen(c == Selected ? Color.White : Color.Black, c == Selected ? 3 : 1.4f)) g.DrawRectangle(pen, box.X, box.Y, box.Width, box.Height);
                     if (S.EmperorCity == c && S.EmperorKind != EditorScenario.NoEmperor) { PointF[] q = { new PointF(p.X - 8, p.Y - r - 3), new PointF(p.X - 9, p.Y - r - 12), new PointF(p.X - 4, p.Y - r - 8), new PointF(p.X, p.Y - r - 14), new PointF(p.X + 4, p.Y - r - 8), new PointF(p.X + 9, p.Y - r - 12), new PointF(p.X + 8, p.Y - r - 3) }; g.FillPolygon(Brushes.Gold, q); g.DrawPolygon(Pens.Black, q); }
                     if (cap) using (SolidBrush w2 = new SolidBrush(Color.White)) g.FillEllipse(w2, p.X - 3, p.Y - 3, 6, 6);
@@ -714,7 +722,7 @@ namespace San6Launcher
             Portraits.OpenMod = s.ModFolder == null ? null : s.ModDir; try { Portraits.Load(gameDir); } catch { }
             title.Text = s.Title; Ui.Set(year, s.Year); Ui.Set(month, s.Month);
             int no = Array.IndexOf(ModEngine.CampaignFiles, s.BaseFile);
-            based.Text = s.Original ? "changes scenario " + (no + 1) + " of the game (title and year are fixed)" : "based on " + EditorData.Scenarios[no];
+            based.Text = (s.Wide ? "[51] " : "") + (s.Original ? "changes scenario " + (no + 1) + " of the game (title and year are fixed)" : "based on " + EditorData.Scenarios[no]);
             title.ReadOnly = s.Original; year.Enabled = !s.Original;
             loading = false; s.Dirty = false; savedTitle = s.ModFolder == null ? "" : s.Title;
             if (map.Selected < 0) map.Selected = Math.Max(0, s.Capital(s.FactionList()[0]));
@@ -856,6 +864,7 @@ namespace San6Launcher
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 string e; int f = s.NewFaction(d.Picked[0], c, out e);
                 if (f < 0) { Ui.Warn(this, e); return; }
+                if (f == Factions51.Stock) Ui.Say(this, "This is ruler number 22. From here on the scenario needs the setting \"51 factions\" (launcher, Mods window) and is marked [51].\n\nTest in Game turns it on by itself.");
                 tabs.SelectedIndex = CityTab; RefreshAll();
             }
         }
@@ -961,7 +970,7 @@ namespace San6Launcher
                 ModInfo m = ModEngine.ReadMod(s.ModDir);
                 // this scenario, with the ticked mods that only bring portraits
                 List<ModInfo> all = Portraits.EnabledMods(gameDir).FindAll(x => x.Errors.Count == 0 && x.Portraits.Count > 0 && x.Scenarios.Count == 0 && x.Added.Count == 0 && x.Patches.Count == 0 && x.Folder != m.Folder); all.Add(m);
-                ModEngine.Build(gameDir, "San6WPK_EN.exe", all, gameDir);
+                ModEngine.Build(gameDir, "San6WPK_EN.exe", all, gameDir, null, s.Wide);
                 ProcessStartInfo i = new ProcessStartInfo(Path.Combine(gameDir, ModEngine.ModExe)); i.WorkingDirectory = gameDir; i.UseShellExecute = false; Process.Start(i);
             }
             catch (Exception ex) { Ui.Warn(this, "The game could not be started with this scenario:\n\n" + ex.Message + "\n\nIf the game is still running, close it and try again."); }

@@ -362,14 +362,14 @@ namespace San6Patcher
         public static readonly string[] Extra = { LauncherName, "San6WPK_ScenarioEditor.exe", ReadmeName };
         // created by the launcher: its settings, and the modded game it builds when mods are enabled
         public static readonly string[] Generated = {
-            "San6WPK_EN_Launcher.ini", "San6WPK_MOD.exe",
+            "San6WPK_EN_Launcher.ini", "San6WPK_EN_Rules.ini", "San6WPK_MOD.exe",
             "SNDATA01.MD", "SNDATA02.MD", "SNDATA03.MD", "SNDATA04.MD", "SNDATA05.MD", "SNDATA06.MD", "SNDATA07.MD",
             "SNDATA08.MD", "SNDATA09.MD", "SNDATA10.MD", "SNDATA11.MD", "SNDATA12.MD", "SNDATA13.MD", "SNDATA14.MD",
             "SNDATA16.MD", "SNDATA17.MD", "SNDATA18.MD", "SNDATA19.MD", "SNDATA20.MD", "SNDATA21.MD", "SNDATA22.MD",
             "SNDATA23.MD",
             "SNADD01.MD", "SNADD02.MD", "SNADD03.MD", "SNADD04.MD", "SNADD05.MD", "SNADD06.MD", "SNADD07.MD",
             "SNADD08.MD", "SNADD09.MD", "SNADD10.MD", "SNADD11.MD", "SNADD12.MD", "SNADD13.MD", "SNADD14.MD",
-            "KAODATA.MD", "KAOADD.MD" };
+            "KAODATA.MD", "KAOADD.MD", "SAN6F51.S6" };
 
         public static string Hex(byte[] b) { StringBuilder s = new StringBuilder(); foreach (byte x in b) s.Append(x.ToString("x2")); return s.ToString(); }
         public static byte[] Sha(byte[] b) { using (SHA256 h = SHA256.Create()) return h.ComputeHash(b); }
@@ -535,7 +535,7 @@ namespace San6Patcher
         {
             string version = "";
             try { version = " " + PatchFile.Load(Path.Combine(here, Installer.PatchName)).Version; } catch { }
-            Text = "RTK VI Enhanced 1.0 - with English Patch" + version;
+            Text = "RTK VI Enhanced 2.0 - with English Patch" + version;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Tahoma", 8.25f);

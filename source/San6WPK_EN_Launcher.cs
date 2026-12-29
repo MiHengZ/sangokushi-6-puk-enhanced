@@ -4,7 +4,7 @@
 // bitmaps are read at runtime from the installed San6WPK_Launcher.exe.
 //
 // Build (done by build_launcher.bat):
-//   csc /target:winexe /out:San6WPK_EN_Launcher.exe San6WPK_EN_Launcher.cs San6WPK_ModEngine.cs San6WPK_ModPackage.cs San6WPK_SaveManager.cs San6WPK_Portraits.cs San6WPK_PortraitManager.cs San6WPK_EditorData.cs
+//   csc /target:winexe /out:San6WPK_EN_Launcher.exe San6WPK_EN_Launcher.cs San6WPK_ModEngine.cs San6WPK_GameRules.cs San6WPK_Factions51.cs San6WPK_ModPackage.cs San6WPK_SaveManager.cs San6WPK_Portraits.cs San6WPK_PortraitManager.cs San6WPK_EditorData.cs
 //
 // Settings are stored in San6WPK_EN_Launcher.ini next to the EXE:
 //   [Launcher]
@@ -14,6 +14,7 @@
 //   ReadmeEN=README_EN.txt (optional; Readme.txt is used if missing)
 //   ModOrder=A|B|C         (load order of the folders in Mods\, managed by the Mods window)
 //   ModsEnabled=A|C        (enabled mods; applied to the English version only)
+//   Factions51=1           (room for 51 factions, with saves of its own)
 
 using System;
 using System.Collections.Generic;
@@ -237,7 +238,7 @@ namespace San6Launcher
         readonly ComboBox langBox;
         Lang lang;
         Process game;
-        ButtonDef modsButton;
+        ButtonDef modsButton, rulesButton;
 
         public LauncherForm()
         {
@@ -258,18 +259,20 @@ namespace San6Launcher
             buttons.Add(new ButtonDef { Res = "GAME", Y = 34, English = "Start Game", Action = StartGame });
             // Japanese keeps the original launcher layout and buttons. English adds Mods, Scenario Editor, Portrait Editor and Save Files and replaces Koei's
             // registration, manual (Japanese only), survey and My GAMECITY links; its Support button links to the patch's GitHub page.
-            modsButton = new ButtonDef { Res = "README", Y = 94, YEn = 94, EnglishOnly = true, English = "Mods", Action = OpenMods };
+            modsButton = new ButtonDef { Res = "README", Y = 94, YEn = 92, EnglishOnly = true, English = "Mods", Action = OpenMods };
             buttons.Add(modsButton);
-            buttons.Add(new ButtonDef { Res = "README", Y = 128, YEn = 128, EnglishOnly = true, English = "Scenario Editor", Action = OpenEditor });
-            buttons.Add(new ButtonDef { Res = "README", Y = 162, YEn = 162, EnglishOnly = true, English = "Portrait Editor", Action = delegate { using (PortraitsForm f = OpenPortraits()) if (f != null) f.ShowDialog(this); UpdateModsButton(); ApplyLanguage(); } });
-            buttons.Add(new ButtonDef { Res = "README", Y = 196, YEn = 196, EnglishOnly = true, English = "Save Files", Action = delegate { using (SavesForm f = new SavesForm(baseDir, SaveStore.FindFolder())) f.ShowDialog(this); } });
-            buttons.Add(new ButtonDef { Res = "README", Y = 94, YEn = 230, English = "Read Me First", Action = OpenReadme });
+            rulesButton = new ButtonDef { Res = "README", Y = 128, YEn = 124, EnglishOnly = true, English = "Game Rules", Action = delegate { using (RulesForm f = new RulesForm(baseDir)) f.ShowDialog(this); UpdateModsButton(); ApplyLanguage(); } };
+            buttons.Add(rulesButton);
+            buttons.Add(new ButtonDef { Res = "README", Y = 162, YEn = 156, EnglishOnly = true, English = "Scenario Editor", Action = OpenEditor });
+            buttons.Add(new ButtonDef { Res = "README", Y = 196, YEn = 188, EnglishOnly = true, English = "Portrait Editor", Action = delegate { using (PortraitsForm f = OpenPortraits()) if (f != null) f.ShowDialog(this); UpdateModsButton(); ApplyLanguage(); } });
+            buttons.Add(new ButtonDef { Res = "README", Y = 230, YEn = 220, EnglishOnly = true, English = "Save Files", Action = delegate { using (SavesForm f = new SavesForm(baseDir, SaveStore.FindFolder())) { f.ShowMode(ReadIni(Factions51.Setting, "") == "1"); f.ShowDialog(this); } } });
+            buttons.Add(new ButtonDef { Res = "README", Y = 94, YEn = 252, English = "Read Me First", Action = OpenReadme });
             buttons.Add(new ButtonDef { Res = "LINK", Y = 128, JapaneseOnly = true, English = "Online Registration", Action = delegate { OpenUrl(LINK_REGISTER); } });
             buttons.Add(new ButtonDef { Res = "MANUAL", Y = 162, JapaneseOnly = true, English = "Manual", Action = delegate { OpenFile("San6WPK.pdf"); } });
-            buttons.Add(new ButtonDef { Res = "QUERY", Y = 196, YEn = 264, English = "GitHub", Action = delegate { OpenUrl(lang == Lang.English ? LINK_GITHUB : LINK_SUPPORT); } });
+            buttons.Add(new ButtonDef { Res = "QUERY", Y = 196, YEn = 284, English = "GitHub", Action = delegate { OpenUrl(lang == Lang.English ? LINK_GITHUB : LINK_SUPPORT); } });
             buttons.Add(new ButtonDef { Res = "LINKEN", Y = 230, JapaneseOnly = true, English = "Survey", Action = delegate { OpenUrl(LINK_SURVEY); } });
             buttons.Add(new ButtonDef { Res = "LINKMG", Y = 264, JapaneseOnly = true, English = "My GAMECITY", Action = delegate { OpenUrl(LINK_MYGC); } });
-            buttons.Add(new ButtonDef { Res = "EXIT", Y = 304, YEn = 304, English = "Exit", Action = delegate { Close(); } });
+            buttons.Add(new ButtonDef { Res = "EXIT", Y = 304, YEn = 324, English = "Exit", Action = delegate { Close(); } });
 
             using (ResourceSource src = new ResourceSource(koeiLauncher))
             {
@@ -463,19 +466,20 @@ namespace San6Launcher
             string exe = lang == Lang.English ? ReadIni("GameEN", "San6WPK_EN.exe") : ReadIni("GameJP", "San6WPK.exe");
             if (lang == Lang.English)
             {
-                List<ModInfo> mods = EnabledMods();
-                if (mods.Count > 0)
+                List<ModInfo> mods = EnabledMods(); Dictionary<string, int> rules = GameRules.Load(baseDir);
+                bool wide = ReadIni(Factions51.Setting, "") == "1";
+                if (mods.Count > 0 || wide || GameRules.Changed(rules) > 0)
                 {
                     try
                     {
-                        List<string> warnings = ModEngine.Build(baseDir, exe, mods, baseDir);
+                        List<string> warnings = ModEngine.Build(baseDir, exe, mods, baseDir, rules, wide);
                         if (warnings.Count > 0 && MessageBox.Show(this, "Mod warnings:\n\n" + string.Join("\n", warnings.ToArray()) + "\n\nStart the game anyway?",
                             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
                         exe = ModEngine.ModExe;
                     }
                     catch (Exception ex)
                     {
-                        if (MessageBox.Show(this, "The mods could not be applied:\n\n" + ex.Message + "\n\nStart the game without mods?",
+                        if (MessageBox.Show(this, "The mods could not be applied:\n\n" + ex.Message + "\n\nStart the game without mods and with the original rules?",
                             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
                     }
                 }
@@ -546,7 +550,7 @@ namespace San6Launcher
             List<ModInfo> all = ModEngine.FindMods(baseDir);
             List<string> order = OrderedFolders(all);
             List<string> enabled = SplitList(ReadIni("ModsEnabled", ""));
-            using (ModsForm f = new ModsForm(baseDir, all, order, enabled))
+            using (ModsForm f = new ModsForm(baseDir, all, order, enabled, ReadIni(Factions51.Setting, "") == "1"))
             {
                 if (f.ShowDialog(this) == DialogResult.OK)
                 {
@@ -555,7 +559,7 @@ namespace San6Launcher
                     foreach (string s in SplitList(ReadIni("ModsEnabled", "")))
                         if (!f.Seen.Exists(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase)) && Directory.Exists(Path.Combine(Path.Combine(baseDir, "Mods"), s))) { on.Add(s); o.Add(s); }
                     WriteIni("ModOrder", string.Join("|", o.ToArray()));
-                    WriteIni("ModsEnabled", string.Join("|", on.ToArray()));
+                    WriteIni("ModsEnabled", string.Join("|", on.ToArray())); WriteIni(Factions51.Setting, f.Wide ? "1" : "0");
                 }
             }
             UpdateModsButton();
@@ -597,10 +601,13 @@ namespace San6Launcher
         {
             int n = 0;
             try { n = EnabledMods().Count; } catch { }
-            string en = n > 0 ? "Mods (" + n + " on)" : "Mods";
+            bool wide = ReadIni(Factions51.Setting, "") == "1"; string en = n > 0 ? "Mods (" + n + " on" + (wide ? ", 51)" : ")") : wide ? "Mods (51 factions)" : "Mods"; int c = 0;
+            try { c = GameRules.Changed(GameRules.Load(baseDir)); } catch { }
+            string rl = c > 0 ? "Game Rules (" + c + " changed)" : "Game Rules";
             for (int i = 0; i < 4; i++)
             {
                 modsButton.En[i] = RelabelButton(modsButton.JaBase[i], en, i == 3);
+                rulesButton.En[i] = RelabelButton(rulesButton.JaBase[i], rl, i == 3);
             }
         }
 
@@ -663,17 +670,19 @@ namespace San6Launcher
 
         /// Every mod folder this window has shown, including deleted ones.
         public readonly List<string> Seen = new List<string>();
-        readonly string gameDir; bool key, setting;
+        readonly string gameDir; bool key, setting; readonly CheckBox wide = new CheckBox();
+        /// Room for 51 factions.
+        public bool Wide { get { return wide.Checked; } }
 
         void Tick(int i, bool on) { setting = true; list.SetItemChecked(i, on); setting = false; }
 
-        public ModsForm(string gameDir, List<ModInfo> all, List<string> order, List<string> enabled)
+        public ModsForm(string gameDir, List<ModInfo> all, List<string> order, List<string> enabled, bool room)
         {
             this.gameDir = gameDir;
             Text = "Mods";
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false;
-            ClientSize = new Size(640, 440);
+            ClientSize = new Size(640, 512);
             Font = new Font("Segoe UI", 9f);
 
             Label head = new Label();
@@ -730,9 +739,19 @@ namespace San6Launcher
             conflicts.Multiline = true; conflicts.ReadOnly = true; conflicts.ScrollBars = ScrollBars.Vertical;
             Controls.Add(conflicts);
 
-            Button ok = MakeButton("OK", 452, 408, 84), cancel = MakeButton("Cancel", 544, 408, 84);
+            Button ok = MakeButton("OK", 452, 476, 84), cancel = MakeButton("Cancel", 544, 476, 84);
             ok.DialogResult = DialogResult.OK; cancel.DialogResult = DialogResult.Cancel;
             AcceptButton = ok; CancelButton = cancel;
+
+            wide.Text = "51 factions: room for a ruler in every city, and for more uprisings"; wide.SetBounds(14, 408, 600, 22); wide.Checked = room; Controls.Add(wide);
+            Label wl = new Label(); wl.Text = "Needed for scenarios marked [51]. Games played with it have their own save files, which Steam Cloud does not sync."; wl.ForeColor = SystemColors.GrayText; wl.SetBounds(31, 430, 597, 34); Controls.Add(wl);
+            wide.CheckedChanged += delegate { UpdateConflicts(); };
+            FormClosing += delegate(object s, FormClosingEventArgs e)
+            {
+                if (DialogResult != DialogResult.OK || wide.Checked) return; List<string> n = Unroomed(); if (n.Count == 0) return;
+                DialogResult r = MessageBox.Show(this, string.Join("\n", n.ToArray()) + "\n\nneeds the setting \"51 factions\". Turn it on?", Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (r == DialogResult.Cancel) e.Cancel = true; else if (r == DialogResult.Yes) wide.Checked = true;
+            };
 
             if (list.Items.Count > 0) list.SelectedIndex = 0;
             ShowDetails();
@@ -795,11 +814,15 @@ namespace San6Launcher
             details.Text = sb.ToString();
         }
 
+        /// Ticked mods with a scenario that needs 51 factions.
+        List<string> Unroomed() { List<string> l = new List<string>(); for (int i = 0; i < list.Items.Count; i++) if (list.GetItemChecked(i) && ((ModInfo)list.Items[i]).NeedsWide) l.Add(((ModInfo)list.Items[i]).Name); return l; }
+
         void UpdateConflicts()
         {
             List<ModInfo> on = new List<ModInfo>();
             for (int i = 0; i < list.Items.Count; i++) if (list.GetItemChecked(i)) on.Add((ModInfo)list.Items[i]);
             List<string> c = ModEngine.FindConflicts(on);
+            if (!wide.Checked) foreach (string s in Unroomed()) c.Insert(0, s + " needs \"51 factions\" (below).");
             conflicts.Text = c.Count == 0 ? "None. Only mods that change the same original scenario or the same portrait can conflict; added scenarios are separate from each other." : string.Join("\r\n", c.ToArray());
         }
     }

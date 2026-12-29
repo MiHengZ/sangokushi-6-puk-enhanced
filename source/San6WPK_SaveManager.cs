@@ -87,11 +87,22 @@ namespace San6Launcher
 
         static int Get(byte[] b, string table, string field, int i) { return ModEngine.GetField(b, ModEngine.Field(table, field), i); }
 
+        /// A save of the mode with 51 factions has a block with the additional factions behind the usual data.
+        public bool Wide { get { return Kind == SaveKind.Campaign && Bytes.Length == CampaignSize + Factions51.BlockSize; } }
+
+        /// The same save for the folder of the 51 factions mode, which only loads the longer kind.
+        public SaveFile Widened()
+        {
+            if (Kind != SaveKind.Campaign || Wide) return this;
+            byte[] b = new byte[CampaignSize + Factions51.BlockSize]; Array.Copy(Bytes, b, Bytes.Length); return new SaveFile(DiskName, b, Time, new List<ModInfo>());
+        }
+
         void ReadCampaign(List<ModInfo> mods)
         {
-            if (Bytes.Length != CampaignSize || Encoding.ASCII.GetString(Bytes, 0, 13) != "SAN6VERSION01") { Problem = "This is not a save file of this game."; return; }
+            if (Bytes.Length != CampaignSize && !Wide || Encoding.ASCII.GetString(Bytes, 0, 13) != "SAN6VERSION01") { Problem = "This is not a save file of this game."; return; }
             string label = Text(Bytes, 14, 60); ReadDate(label);
-            byte[] b = new byte[ModEngine.ScenarioSize]; Array.Copy(Bytes, HeaderSize, b, 0, b.Length);
+            byte[] b = new byte[ModEngine.ScenarioSize]; Array.Copy(Bytes, HeaderSize, b, 0, b.Length); int count = Factions51.Stock;
+            if (Wide && BitConverter.ToInt32(Bytes, CampaignSize) == Factions51.Magic) { b = ModEngine.Widen(b); Array.Copy(Bytes, CampaignSize, b, ModEngine.ScenarioSize, Factions51.BlockSize); count = Factions51.Count; }
             int year = BitConverter.ToInt16(b, 0), month = BitConverter.ToInt16(b, 2), camp = Array.IndexOf(ModEngine.CampaignFiles, (int)BitConverter.ToInt16(b, 4)),
                 me = BitConverter.ToInt16(b, 6), key = BitConverter.ToUInt16(b, 8);
             string scenario = camp < 0 ? "?" : (camp + 1) + ". " + EditorData.Scenarios[camp];
@@ -102,18 +113,18 @@ namespace San6Launcher
                 scenario = (t ?? "Added scenario (mod not installed)") + (camp < 0 ? "" : ", based on " + EditorData.Scenarios[camp]);
             }
             string ruler = "?"; int cities = 0, officers = 0, factions = 0;
-            if (me >= 0 && me < 27)
+            if (me >= 0 && me < count)
             {
                 int o = Get(b, "Faction", "Ruler", me); if (o >= 0 && o < 650) ruler = OfficerName(b, 0x17D04 + 650 * o, o);
                 for (int c = 0; c < 51; c++) if (Get(b, "City", "Owner", c) == me) cities++;
                 for (int i = 0; i < 650; i++) if (Get(b, "Officer", "Status", i) == 0 && Get(b, "Officer", "Force", i) == me) officers++;
             }
-            bool[] has = new bool[27]; for (int c = 0; c < 51; c++) { int f = Get(b, "City", "Owner", c); if (f >= 0 && f < 27) has[f] = true; }
-            for (int f = 0; f < 21; f++) if (has[f]) factions++;      // 21-26 are the tribes
+            bool[] has = new bool[count]; for (int c = 0; c < 51; c++) { int f = Get(b, "City", "Owner", c); if (f >= 0 && f < count) has[f] = true; }
+            for (int f = 0; f < count; f++) if (has[f] && Factions51.IsRuler(f)) factions++;
             Title = ruler + ", " + year + "/" + month;
             Add("Ruler", ruler); Add("Game date", year + "/" + month); Add("Scenario", scenario);
             Match p = Regex.Match(label, @"\b(\d)-player"); if (p.Success && p.Groups[1].Value != "1") Add("Players", p.Groups[1].Value);
-            if (me >= 0 && me < 27)
+            if (me >= 0 && me < count)
             {
                 int cap = Get(b, "Faction", "Capital", me); if (cap >= 0 && cap < 51) Add("Capital", EditorData.Cities[cap]);
                 Add("Cities", cities + " of 51"); Add("Officers", officers.ToString(inv));
@@ -350,16 +361,20 @@ namespace San6Launcher
 
     sealed class SavesForm : Form
     {
-        readonly string gameDir, dir; List<SaveFile> files = new List<SaveFile>();
+        readonly string gameDir, usual; string dir; readonly ComboBox section = new ComboBox(); List<SaveFile> files = new List<SaveFile>();
         readonly SaveTree tree = new SaveTree(); readonly ListView info = new ListView(); readonly Label cloud = new Label(); readonly Button export, delete; bool busy;
         static readonly string[] kinds = { "Campaign saves", "Tactical Simulation", "Created officers, treasures and unlocked events", "Other files" };
 
         public SavesForm(string gameDir, string dir)
         {
-            this.gameDir = gameDir; this.dir = dir;
+            this.gameDir = gameDir; this.dir = usual = dir;
             Text = "Save Files"; Font = new Font("Segoe UI", 9f); ClientSize = new Size(900, 470); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent;
-            Label top = new Label(); top.Text = "Tick the saves you want to export or delete. Tick a heading to select everything under it."; top.SetBounds(12, 10, 730, 18); Controls.Add(top);
-            tree.CheckBoxes = true; tree.HideSelection = false; tree.ShowLines = false; tree.FullRowSelect = true; tree.SetBounds(12, 32, 390, 350); Controls.Add(tree);
+            Label top = new Label(); top.Text = "Tick the saves you want to export or delete. Tick a heading to select everything under it."; top.SetBounds(12, 10, 540, 18); Controls.Add(top);
+            Label sl = new Label(); sl.Text = "Saves of"; sl.SetBounds(610, 10, 56, 18); Controls.Add(sl);
+            section.DropDownStyle = ComboBoxStyle.DropDownList; section.Items.Add("the normal game"); section.Items.Add("the 51 factions mode"); section.SetBounds(668, 6, 220, 23); section.SelectedIndex = 0; Controls.Add(section);
+            section.SelectedIndexChanged += delegate { this.dir = Wide ? Factions51.SaveFolder : usual; Reload(null); };
+            // Windows measures every line with the list's font: a bold line in a list with a normal font is cut off
+            tree.CheckBoxes = true; tree.HideSelection = false; tree.ShowLines = false; tree.FullRowSelect = true; tree.SetBounds(12, 32, 390, 350); tree.Font = new Font(Font, FontStyle.Bold); Controls.Add(tree);
             info.View = View.Details; info.HeaderStyle = ColumnHeaderStyle.None; info.FullRowSelect = true; info.ShowItemToolTips = true; info.Columns.Add("", 92); info.Columns.Add("", 362); info.SetBounds(412, 32, 476, 350); Controls.Add(info);
             cloud.SetBounds(12, 390, 876, 34); Controls.Add(cloud);
             Make("Import...", 12, delegate { Import(); }); export = Make("Export...", 102, delegate { Export(); }); delete = Make("Delete", 192, delegate { Delete(); });
@@ -377,17 +392,21 @@ namespace San6Launcher
 
         Button Make(string t, int x, EventHandler h) { Button b = new Button(); b.Text = t; b.SetBounds(x, 432, 84, 26); b.UseVisualStyleBackColor = true; if (h != null) b.Click += h; Controls.Add(b); return b; }
 
+        bool Wide { get { return section.SelectedIndex == 1; } }
+        /// Shows the saves of the mode the player uses.
+        public void ShowMode(bool wide) { section.SelectedIndex = wide ? 1 : 0; }
+
         public void Reload(string select)
         {
             files = SaveStore.List(dir, ModEngine.FindMods(gameDir)); long size = 0, campaign = 632834; foreach (SaveFile f in files) size += f.Bytes.Length;
             tree.BeginUpdate(); tree.Nodes.Clear(); TreeNode sel = null;
             for (int k = 0; k < 4; k++)
             {
-                List<SaveFile> l = files.FindAll(x => (int)x.Kind == k); if (l.Count == 0 && k > 1) continue;
-                TreeNode g = tree.Nodes.Add(kinds[k] + (k == 0 ? " (" + l.Count + " of 10 slots)" : k == 1 ? " (" + l.Count + " of 3 slots)" : "")); g.NodeFont = new Font(Font, FontStyle.Bold); g.Text = g.Text + "  ";
+                List<SaveFile> l = files.FindAll(x => (int)x.Kind == k); if (l.Count == 0 && (k > 1 || Wide && k > 0)) continue;
+                TreeNode g = tree.Nodes.Add(kinds[k] + (k == 0 ? " (" + l.Count + " of 10 slots)" : k == 1 ? " (" + l.Count + " of 3 slots)" : ""));
                 foreach (SaveFile f in l)
                 {
-                    TreeNode n = g.Nodes.Add((k < 2 ? f.SlotText + ":  " + f.Title : f.Title) + (f.Problem != null ? "  (damaged)" : k < 2 ? "   -   saved " + f.Saved.ToString("d MMM yyyy", CultureInfo.InvariantCulture) : ""));
+                    TreeNode n = g.Nodes.Add((k < 2 ? f.SlotText + ":  " + f.Title : f.Title) + (f.Problem != null ? "  (damaged)" : k < 2 ? "   -   saved " + f.Saved.ToString("d MMM yyyy", CultureInfo.InvariantCulture) : "")); n.NodeFont = Font;
                     n.Tag = f; if (f.Problem != null) n.ForeColor = Color.Firebrick; if (f.Name == select || sel == null) sel = n;
                 }
             }
@@ -396,13 +415,18 @@ namespace San6Launcher
             cloud.Text = files.Count == 0 ? "No save files yet. The game keeps them in:\n" + dir
                 : string.Format(CultureInfo.InvariantCulture, "Steam Cloud: {0:0.00} of about {1:0} MB used. ", size / 1e6, SaveStore.CloudLimit / 1e6) + (room < 0 ? "Too much: Steam cannot sync everything and shows an error. Export and delete a save to fix this."
                     : room < campaign ? "No room for another campaign save. A further one would cause a sync error." : "Room for " + room / campaign + " more campaign save" + (room / campaign == 1 ? "." : "s."));
+            if (Wide)
+            {
+                cloud.Text = (files.Count == 0 ? "No saves of the 51 factions mode yet. " : "") + "These saves are not in the Steam Cloud, so there is no space limit, but they are only on this PC.\nThey only load while \"51 factions\" is ticked in the Mods window. Created officers and unlocked events are shared with the normal game.";
+                room = 0;
+            }
             cloud.ForeColor = room < 0 ? Color.Firebrick : SystemColors.ControlText;
             ShowInfo(); UpdateButtons();
         }
 
         void ShowInfo()
         {
-            info.Items.Clear(); SaveFile f = tree.SelectedNode == null ? null : tree.SelectedNode.Tag as SaveFile; if (f == null) return;
+            info.Items.Clear(); SaveFile f = tree.SelectedNode == null ? null : tree.SelectedNode.Tag as SaveFile; if (f == null || !files.Contains(f)) return;
             foreach (KeyValuePair<string, string> d in f.Details) { ListViewItem i = new ListViewItem(new string[] { d.Key, d.Value }); i.ToolTipText = d.Value; info.Items.Add(i); }
         }
 
@@ -420,7 +444,7 @@ namespace San6Launcher
         {
             List<SaveFile> l = Ticked(); if (l.Count == 0 || Busy()) return;
             if (MessageBox.Show(this, "Delete " + (l.Count == 1 ? "this file" : "these " + l.Count + " files") + "?\n\n" + Names(l) + "\n\nThey go to the Recycle Bin."
-                + (SaveStore.StartedBySteam() ? "" : "\n\nThe launcher was not started from Steam, so Steam may bring deleted saves back. Start it from Steam to delete them for good."),
+                + (SaveStore.StartedBySteam() || Wide ? "" : "\n\nThe launcher was not started from Steam, so Steam may bring deleted saves back. Start it from Steam to delete them for good."),
                 Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             try { foreach (SaveFile f in l) SaveStore.Recycle(Path.Combine(dir, f.DiskName)); }
             catch (Exception ex) { MessageBox.Show(this, "Not everything could be deleted:\n\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
@@ -455,7 +479,18 @@ namespace San6Launcher
         {
             try
             {
-                ImportPlan plan = new ImportPlan(SaveStore.ReadPackage(path, ModEngine.FindMods(gameDir)), SaveStore.List(dir, ModEngine.FindMods(gameDir)));
+                List<SaveFile> pack = SaveStore.ReadPackage(path, ModEngine.FindMods(gameDir));
+                if (Wide)
+                {
+                    pack = pack.FindAll(f => f.Kind == SaveKind.Campaign).ConvertAll(f => f.Widened());
+                    if (pack.Count == 0) throw new ModException("There is no campaign save in it. Everything else is imported under \"the normal game\".");
+                }
+                else
+                {
+                    pack.RemoveAll(f => f.Wide);
+                    if (pack.Count == 0) throw new ModException("This is a save of the 51 factions mode. Choose \"the 51 factions mode\" at the top right first.");
+                }
+                ImportPlan plan = new ImportPlan(pack, SaveStore.List(dir, ModEngine.FindMods(gameDir)));
                 using (ImportForm f = new ImportForm(plan, Path.GetFileName(path)))
                 {
                     if (f.ShowDialog(this) != DialogResult.OK || Busy()) return;

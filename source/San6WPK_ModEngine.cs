@@ -28,7 +28,9 @@ namespace San6Launcher
         public readonly List<ExePatch> Patches = new List<ExePatch>();
         public readonly List<PortraitPic> Portraits = new List<PortraitPic>();
         public readonly List<string> Errors = new List<string>();
-        public override string ToString() { return Name + (Version.Length > 0 ? " " + Version : "") + (Errors.Count > 0 ? "  (problem)" : ""); }
+        public override string ToString() { return Name + (Version.Length > 0 ? " " + Version : "") + (NeedsWide ? "  [51]" : "") + (Errors.Count > 0 ? "  (problem)" : ""); }
+        /// A scenario of this mod has more rulers than the game has room for (setting "51 factions").
+        public bool NeedsWide { get { foreach (List<Change> l in Scenarios.Values) if (ModEngine.NeedsWide(l)) return true; foreach (NewScenario s in Added) if (ModEngine.NeedsWide(s.Changes)) return true; return false; } }
         public int ChangeCount { get { int n = 0; foreach (List<Change> l in Scenarios.Values) n += l.Count; foreach (NewScenario s in Added) n += s.Changes.Count; return n + Portraits.Count; } }
     }
 
@@ -58,6 +60,50 @@ namespace San6Launcher
         const int EmperorTable = 0x87F88, EmperorStride = 20, EmperorCount = 1;
         const int ItemTable = 0x838CA, ItemStride = 0x22, ItemCount = 80;
         public const int ScenarioSize = 557124;
+        // a scenario with more than 27 factions has a block behind the data of the original (see Factions51)
+        public static bool IsWide(byte[] b) { return b.Length > ScenarioSize; }
+        public static int FactionsOf(byte[] b) { return IsWide(b) ? Factions51.Count : FacCount; }
+        const int WideRel = 0x10000;             // "Rel 27" and up: one byte each in the block
+        static int FacAt(int f) { return f < FacCount ? FacTable + f * FacStride : ScenarioSize + Factions51.Records + (f - FacCount) * FacStride; }
+
+        /// Room for 51 factions. The additional ones are empty.
+        public static byte[] Widen(byte[] b)
+        {
+            if (IsWide(b)) return b;
+            byte[] w = new byte[ScenarioSize + Factions51.BlockSize]; Array.Copy(b, w, ScenarioSize);
+            Put32(w, ScenarioSize, Factions51.Magic); Put32(w, ScenarioSize + 4, 1);
+            for (int f = FacCount; f < Factions51.Count; f++) { int o = FacAt(f); for (int k = 1; k < 9; k++) w[o + k] = 32; foreach (int k in EmptyRefs) Put16(w, o + k, -1); Put16(w, o + 0x86, 20); }
+            for (int o = Factions51.Posts; o < Factions51.Posts + RankCount * Factions51.Extra * 2; o += 2) Put16(w, ScenarioSize + o, -1);
+            for (int k = 0; k < Factions51.Extra; k++) Put16(w, ScenarioSize + Factions51.Turn + 2 * k, -1);
+            return w;
+        }
+        // references of a faction record; -1 = none
+        static readonly int[] EmptyRefs = { 0x0A, 0x80, 0x82, 0x84, 0x8A, 0x8C, 0x8E, 0x90, 0x96, 0x98, 0x9A, 0xA0, 0xA2, 0xA4, 0xA6 };
+
+        /// The full tables of relations, from the records and from what was set for the additional factions.
+        static void PackRelations(byte[] b)
+        {
+            for (int f = 0; f < Factions51.Count; f++)
+                for (int k = 0; k < FacCount; k++)
+                {
+                    b[ScenarioSize + Factions51.RelA + f * Factions51.Count + k] = (byte)Math.Min(100, U16(b, FacAt(f) + 0x14 + 2 * k));
+                    b[ScenarioSize + Factions51.RelB + f * Factions51.Count + k] = (byte)Math.Min(100, U16(b, FacAt(f) + 0x4A + 2 * k));
+                }
+        }
+
+        static int FieldAt(FieldDef f, int i)
+        {
+            if (f.Table == "Faction" && f.Offset >= WideRel) return ScenarioSize + Factions51.RelA + i * Factions51.Count + f.Offset - WideRel;
+            return TableBase(f.Table, i) + f.Offset;
+        }
+
+        /// Does this list of changes need the additional factions?
+        public static bool NeedsWide(IEnumerable<Change> l)
+        {
+            foreach (Change c in l)
+                if (c.Field.Table == "Faction" && (c.Index >= FacCount || c.Field.Offset >= WideRel)) return true;
+            return false;
+        }
 
         static readonly FieldDef[] Fields = {
             new FieldDef("Scenario", "Year", 0x0, 2, 0, 16),
@@ -213,6 +259,7 @@ namespace San6Launcher
             d["Officer|Corps"] = d["Officer|Rank"]; d["Officer|Gen. Rank"] = d["Officer|0x72"];
             // the name before translation patch 1.6.4
             d["Officer|WAR"] = d["Officer|STR"];
+            for (int k = FacCount; k < Factions51.Count; k++) d["Faction|Rel " + k] = new FieldDef("Faction", "Rel " + k, WideRel + k, 2, 0, 8);
             return d;
         }
         static readonly string[] Computed = { "Checksum", "Next in City", "First Officer", "Next City", "First City" };
@@ -222,7 +269,7 @@ namespace San6Launcher
             switch (t)
             {
                 case "Officer": return OffTable + i * OffStride;
-                case "Faction": return FacTable + i * FacStride;
+                case "Faction": return FacAt(i);
                 case "City": return CityTable + i * CityStride;
                 case "Item": return ItemTable + i * ItemStride;
                 case "Emperor": return EmperorTable;
@@ -231,7 +278,7 @@ namespace San6Launcher
         }
         static int TableCount(string t)
         {
-            switch (t) { case "Officer": return OffCount; case "Faction": return FacCount; case "City": return CityCount; case "Item": return ItemCount; case "Emperor": return EmperorCount; default: return -1; }
+            switch (t) { case "Officer": return OffCount; case "Faction": return Factions51.Count; case "City": return CityCount; case "Item": return ItemCount; case "Emperor": return EmperorCount; default: return -1; }
         }
 
         // ---------------- reading mods ----------------
@@ -502,11 +549,21 @@ namespace San6Launcher
         /// The marker of a changed original scenario that has options. The options of an added one hang on its ScenarioKey.
         public static int OriginalKey(int file) { return ScenarioKey(string.Format("SNDATA{0:D2}", file)); }
 
+        /// Rulers on one page of the Select Ruler window.
+        public const int PageRulers = 18;
+
+        public static int CountRulers(byte[] b)
+        {
+            int n = 0; for (int f = 0; f < Factions51.Count; f++) if (Factions51.IsRuler(f) && (f < Factions51.Stock || IsWide(b)) && U16(b, FacAt(f) + 0x0A) != 0xFFFF) n++;
+            return n;
+        }
+
+        /// The number of rulers the Select Ruler window lists.
         public static int AutoRulers(byte[] b, int baseFile)
         {
             int lim = RulerLimitStock[Array.IndexOf(CampaignFiles, baseFile)];
             for (int f = 0; f < 21; f++) if (U16(b, FacTable + f * FacStride + 0x0A) != 0xFFFF) lim = Math.Max(lim, f + 1);
-            return Math.Min(lim, 18);
+            int all = CountRulers(b); return all > PageRulers ? all : Math.Min(lim, PageRulers);
         }
 
         // Machine code and hooks of the extension (source: tools/addasm.py). It is linked for AddBase and only fits
@@ -586,7 +643,7 @@ namespace San6Launcher
                 w.Write(0); w.Write(0); w.Write(0x50010100);
                 w.Write((short)(left ? 23 : 230)); w.Write((short)RowY(slots[i][1])); w.Write((short)(left ? 202 : 191)); w.Write((short)15);
                 w.Write(0x1200 + i); w.Write((ushort)0xFFFF); w.Write((ushort)128);
-                w.Write(Encoding.Unicode.GetBytes(string.Format("      Scenario {0}  {1}  {2} (&{3})\0", 11 + i, added[i].Year, added[i].Title.Replace("&", "&&"), AddKeys[i])));
+                w.Write(Encoding.Unicode.GetBytes(string.Format((IsWide(added[i].Data) && added[i].Title.Length > 24 ? "" : "      ") + "Scenario {0}  {1}  {2} (&{3})\0", 11 + i, added[i].Year, added[i].Title.Replace("&", "&&") + (IsWide(added[i].Data) ? " [51]" : ""), AddKeys[i])));
                 w.Write((short)0);
             }
             w.Flush();
@@ -745,7 +802,7 @@ namespace San6Launcher
 
         static void Apply(byte[] b, Change c)
         {
-            int at = TableBase(c.Field.Table, c.Index) + c.Field.Offset;
+            int at = FieldAt(c.Field, c.Index);
             if (c.Field.Size == 4) { Put32(b, at, c.Value); return; }
             int mask = ((1 << c.Field.Width) - 1) << c.Field.Shift;
             Put16(b, at, (U16(b, at) & ~mask & 0xFFFF) | ((int)c.Value << c.Field.Shift));
@@ -753,7 +810,10 @@ namespace San6Launcher
 
         // ---------------- field access for the scenario editor ----------------
 
-        public static IEnumerable<FieldDef> AllFields { get { return Fields; } }
+        public static IEnumerable<FieldDef> AllFields
+        {
+            get { foreach (FieldDef f in Fields) yield return f; for (int k = FacCount; k < Factions51.Count; k++) yield return FieldIndex["Faction|Rel " + k]; }
+        }
         public static FieldDef Field(string table, string name)
         {
             FieldDef f;
@@ -765,7 +825,7 @@ namespace San6Launcher
         /// Value of a field; -1 for "none" in 16-bit fields.
         public static int GetField(byte[] b, FieldDef f, int index)
         {
-            int at = TableBase(f.Table, index) + f.Offset;
+            int at = FieldAt(f, index);
             if (f.Size == 4) return (int)U32(b, at);
             int v = (U16(b, at) >> f.Shift) & ((1 << f.Width) - 1);
             return f.Width == 16 ? (int)(short)v : v;
@@ -793,7 +853,11 @@ namespace San6Launcher
 
         /// Builds San6WPK_MOD.exe and SNDATAnn.MD in outDir from the mods (in load order).
         /// Returns warnings; throws ModException when the mods cannot be applied.
-        public static List<string> Build(string gameDir, string baseExe, IList<ModInfo> mods, string outDir)
+        public static List<string> Build(string gameDir, string baseExe, IList<ModInfo> mods, string outDir) { return Build(gameDir, baseExe, mods, outDir, null); }
+        public static List<string> Build(string gameDir, string baseExe, IList<ModInfo> mods, string outDir, Dictionary<string, int> rules) { return Build(gameDir, baseExe, mods, outDir, rules, false); }
+        static string NoRoom(ModInfo m) { return m.Name + " has a scenario with more than 21 rulers.\nTick \"51 factions\" in the Mods window to play it, or untick the mod."; }
+        /// wide = the game gets room for 51 factions (Factions51).
+        public static List<string> Build(string gameDir, string baseExe, IList<ModInfo> mods, string outDir, Dictionary<string, int> rules, bool wide)
         {
             List<string> warnings = new List<string>();
             foreach (ModInfo m in mods)
@@ -811,6 +875,7 @@ namespace San6Launcher
                         if (CountBadChecksums(b) > 0) warnings.Add(string.Format("SNDATA{0:D2}.S6 is not a stock file (its checksums do not match).", kv.Key));
                         scen[kv.Key] = b;
                     }
+                    if (NeedsWide(kv.Value) && !IsWide(b)) { if (!wide) throw new ModException(NoRoom(m)); b = scen[kv.Key] = Widen(b); }
                     foreach (Change c in kv.Value)
                     {
                         Apply(b, c);
@@ -836,6 +901,7 @@ namespace San6Launcher
                     if (added.Count == MaxAdded) throw new ModException("Too many added scenarios (at most " + MaxAdded + ").");
                     s.Data = File.ReadAllBytes(FindScenario(gameDir, s.Base));
                     if (s.Data.Length != ScenarioSize) throw new ModException(string.Format("SNDATA{0:D2}.S6 has an unexpected size.", s.Base));
+                    if (NeedsWide(s.Changes)) { if (!wide) throw new ModException(NoRoom(m)); s.Data = Widen(s.Data); }
                     foreach (Change c in s.Changes) Apply(s.Data, c);
                     NameEmperor(s.Data, s.Emperor, names);
                     s.Key = ScenarioKey(m.Folder + "/" + s.File);
@@ -857,6 +923,7 @@ namespace San6Launcher
                 limits[k] = (int)U32(exe, RulerLimitOffset + 4 * k);
                 if (limits[k] != RulerLimitStock[k]) throw new ModException("Unsupported game EXE: " + baseExe + " is not an English patch EXE this launcher supports.");
             }
+            bool pages = RulerPages.Fits(exe);
             Dictionary<int, KeyValuePair<string, byte>> pbytes = new Dictionary<int, KeyValuePair<string, byte>>();
             foreach (ModInfo m in mods)
             {
@@ -874,6 +941,7 @@ namespace San6Launcher
                 }
             }
             for (int k = 0; k < 10; k++) { byte[] b; if (scen.TryGetValue(CampaignFiles[k], out b)) limits[k] = Math.Max(limits[k], AutoRulers(b, CampaignFiles[k])); }
+            if (!pages) { for (int k = 0; k < 10; k++) limits[k] = Math.Min(limits[k], PageRulers); foreach (NewScenario s in added) s.Rulers = Math.Min(s.Rulers, PageRulers); }
             for (int k = 0; k < 10; k++) Put32(exe, RulerLimitOffset + 4 * k, (uint)limits[k]);
             foreach (KeyValuePair<int, KeyValuePair<string, byte>> kv in pbytes) exe[kv.Key] = kv.Value.Value;
 
@@ -892,9 +960,12 @@ namespace San6Launcher
                 if (Encoding.ASCII.GetString(exe, PortraitName, 11) != "KAODATA.S6\0") throw new ModException("Unsupported game EXE: the portrait file name was not found.");
                 exe[PortraitName + 8] = (byte)'M'; exe[PortraitName + 9] = (byte)'D';
             }
-            PutHooks(exe, Fixes, "The mods"); AddNames(exe, names);
+            PutHooks(exe, Fixes, "The mods"); AddNames(exe, names); if (rules != null) GameRules.Apply(exe, rules);
             if (added.Count > 0 || faces.Count > 0 || optional) exe = Extend(exe, added, limits, faces, optional ? flags : null);
+            if (wide) { exe = Factions51.Apply(exe); Directory.CreateDirectory(Factions51.SaveFolder); }
+            if (Array.Exists(limits, x => x > PageRulers) || added.Exists(x => x.Rulers > PageRulers)) RulerPages.Apply(exe);
             Directory.CreateDirectory(outDir);
+            if (wide) WriteFile(Path.Combine(outDir, Factions51.FlagFile), Factions51.FlagPack(gameDir));
             if (kao != null) WriteFile(Path.Combine(outDir, ChangedFaces), kao);
             if (more != null) WriteFile(Path.Combine(outDir, AddedFaces), more);
             foreach (NewScenario s in added) WriteFile(Path.Combine(outDir, s.OutName), s.Data);
@@ -987,7 +1058,7 @@ namespace San6Launcher
                 if (m.Originals.TryGetValue(n, out o)) for (int k = 0; k < Options.Length; k++) if ((o.Flags >> k & 1) != 0) more0 += ", " + Options[k].Key + (Options[k].Value ? " on" : " off");
                 sb.AppendFormat(camp < 0 ? "Changes scenario file {0:D2} ({1} changes{2})\r\n" : "Changes original scenario {0} ({1} changes{2})\r\n", camp < 0 ? n : camp + 1, m.Scenarios[n].Count, more0);
             }
-            foreach (NewScenario s in m.Added) sb.AppendFormat("Adds scenario: {0} ({1} changes)\r\n", s.Title, s.Changes.Count);
+            foreach (NewScenario s in m.Added) sb.AppendFormat("Adds scenario: {0} ({1} changes){2}\r\n", s.Title, s.Changes.Count, NeedsWide(s.Changes) ? "\r\n   [51] needs \"51 factions\"" : "");
             List<int> rl = new List<int>(m.RulerLimits.Keys); rl.Sort();
             foreach (int k in rl) sb.AppendFormat("Campaign {0}: {1} selectable rulers\r\n", k, m.RulerLimits[k]);
             int more = m.Portraits.FindAll(p => p.Number >= Portraits.Stock).Count, other = m.Portraits.Count - more;
@@ -1041,7 +1112,8 @@ namespace San6Launcher
 
         public static void RebuildChains(byte[] b)
         {
-            Func<int, int> nextOff = s => OffTable + s * OffStride + 0x74;
+            Func<int, int> nextOff = s => OffTable + s * OffStride + 0x74; int facs = FactionsOf(b);
+            if (IsWide(b)) PackRelations(b);
             for (int c = 0; c < CityCount; c++)
             {
                 int city = CityTable + c * CityStride;
@@ -1058,20 +1130,20 @@ namespace San6Launcher
             // rank holders: rank +0x16 + 2 * faction -> officer (from officer Rank, serving officers only)
             for (int k = 0; k < RankCount; k++)
             {
-                int[] hold = new int[FacCount];
-                for (int f = 0; f < FacCount; f++) hold[f] = -1;
+                int[] hold = new int[facs];
+                for (int f = 0; f < facs; f++) hold[f] = -1;
                 for (int s = 0; s < OffCount; s++)
                 {
                     int o = OffTable + s * OffStride, f = S16(b, o + 0x2C);
                     if (S16(b, o + 0x4E) != k || S16(b, o + 0x22) == 5) continue;
-                    if (f >= 0 && f < FacCount && S16(b, o + 0x22) == 0 && hold[f] < 0) hold[f] = s; else Put16(b, o + 0x4E, -1);
+                    if (f >= 0 && f < facs && S16(b, o + 0x22) == 0 && hold[f] < 0) hold[f] = s; else Put16(b, o + 0x4E, -1);
                 }
-                for (int f = 0; f < FacCount; f++) Put16(b, RankTable + k * RankStride + 0x16 + 2 * f, hold[f]);
+                for (int f = 0; f < facs; f++) Put16(b, f < FacCount ? RankTable + k * RankStride + 0x16 + 2 * f : ScenarioSize + Factions51.Posts + (k * Factions51.Extra + f - FacCount) * 2, hold[f]);
             }
             Func<int, int> nextCity = c => CityTable + c * CityStride + 0x50;
-            for (int f = 0; f < FacCount; f++)
+            for (int f = 0; f < facs; f++)
             {
-                int fac = FacTable + f * FacStride;
+                int fac = FacAt(f);
                 List<int> want = new List<int>();
                 for (int c = 0; c < CityCount; c++) if (S16(b, CityTable + c * CityStride + 0x0E) == f) want.Add(c);
                 List<int> old = Chain(b, S16(b, fac + 0xA6), nextCity, CityCount).FindAll(c => want.Contains(c));
@@ -1157,9 +1229,62 @@ namespace San6Launcher
                     if (U16(b, r + at) != want) { bad++; if (fix) Put16(b, r + at, want); }
                 }
             }
+            for (int f = FacCount; f < FactionsOf(b); f++)
+            {
+                int r = FacAt(f), want = Checksum("factions", b, r, f);
+                if (U16(b, r + 0xBE) != want) { bad++; if (fix) Put16(b, r + 0xBE, want); }
+            }
             return bad;
         }
         public static int CountBadChecksums(byte[] b) { return Walk(b, false); }
         public static int FixChecksums(byte[] b) { return Walk(b, true); }
+    }
+
+    // Select Ruler with pages, for scenarios with more than 18 rulers (source: tools/pagesasm.py). The three buttons for new rulers turn the pages.
+    static class RulerPages
+    {
+        const int At = 0x492800, Room = 0x800, TableAt = 97;
+        const string Code = "00000000000000000000000000000000840a0000880a00008c0a0000900a0000940a0000980a00009c0a0000a00a0000a40a0000a80a0000bc0a0000ac0a0000b00a0000b40a0000b80a0000c00a0000"
+            + "c40a0000c80a00008b81440c00008b0485a0647700c3cccc535689cbe8e7ffffff89c6a10058930031d2b912000000f7f10431a2045893008d461131d2f7f10430c70505589300202f2000a208589300"
+            + "c605095893000066c7050c5893003c00680c589300686c05000089d9e89aa6daff66c7050c5893003e00680c589300687005000089d9e880a6daff6804589300686e05000089d9e86fa6daff686c0500"
+            + "0089d9e8d6a5daff89c1ff3500589300e8baa8daff687005000089d9e8bda5daff89c18b150058930083c21231c039f20f9cc050e896a8daff5e5bc3c705005893000000000051e8f017d2ff8b0c24e8"
+            + "14ffffff5983f8127e05e819ffffffc3c745fc00000000568b350058930085f6741f837df40074198d45f4508d45d0508b4dc881c1e00a0000e832e8aeff4eebdd5ee9d117d2ffcc8b4dc8e8c8feffff"
+            + "2b050058930083f8127e05b8120000003945fc7d05e9c717d2ffe95618d2ffcca1005893000145f48b4de481c1e00a0000e97f05d2ffcccc8b4df82b0d00589300894de4e90e07d2ffcccccc5589e583"
+            + "ec0853565789cb31f6ff34b5f064770089d9e8d7a4daff89c16a05e87da7daffff34b54465770089d9e8c0a4daff89c16a05e866a7daff8b14b510589300c70413000000004683fe127cbe8d8be00a00"
+            + "00e85ae7aeff8945fc8b3d00589300f7df837dfc00743e8d45fc508d45f8508d8be00a0000e856e7aeff8b0083ff12732131c939848b200c000074084183f9087cf1eb0e8b0cbd10589300c7040b0100"
+            + "000047ebbc89d9e8a016d2ff89d9e8d5fdffff5f5e5bc9c35389cb31c08983cc0a00008983d00a00008983d40a0000e8a4fdffff85d2742e7c158b0d0058930083c11239c17d1f890d00589300eb1083"
+            + "3d00589300127c0e832d005893001289d9e8f6feffff6a0089d9e86999daff5bc3cccccce85ffdffff83f8127e07baffffffffeb935589e551894dfce9a4f4d1ffcccccce83ffdffff83f8127e0aba00"
+            + "000000e970ffffff5589e551894dfce90af5d1ffe81ffdffff83f8127e0aba01000000e950ffffff5589e551894dfce973f5d1ff";
+        static readonly int[] Places = { 0x654CBD, 0x657146, 0x657158, 0x655F3C, 0x6560E1, 0x654FAE, 0x655037, 0x6550C0 }, Targets = { 0x93592C, 0x935950, 0x935988, 0x9359B0, 0x9359C8, 0x935AF4, 0x935B14, 0x935B34 };
+        static readonly string[] Old = { "e86a240000", "c745fc00000000", "8b4dc88b91440c0000", "8b4de481c1e00a0000", "8b4df8894de4", "558bec51894dfc", "558bec51894dfc", "558bec51894dfc" };
+
+        /// There is room for the code in this EXE.
+        public static bool Fits(byte[] exe)
+        {
+            if (exe.Length < At + Room) return false; for (int i = 0; i < Room; i++) if (exe[At + i] != 0) return false;
+            for (int k = 0; k < Places.Length; k++) for (int i = 0; i < Old[k].Length / 2; i++) if (exe[Places[k] - 0x400000 + i] != Convert.ToByte(Old[k].Substring(2 * i, 2), 16)) return false;
+            int h = Header(exe); return h > 0;
+        }
+
+        /// The header of the section with the texts of the English patch.
+        static int Header(byte[] exe)
+        {
+            int pe = BitConverter.ToInt32(exe, 60), n = BitConverter.ToUInt16(exe, pe + 6), h = pe + 24 + BitConverter.ToUInt16(exe, pe + 20);
+            for (int i = 0; i < n; i++, h += 40) { int raw = BitConverter.ToInt32(exe, h + 20); if (BitConverter.ToInt32(exe, h + 12) == 0x52E000 && raw <= At && raw + BitConverter.ToInt32(exe, h + 16) >= At + Room) return h; }
+            return 0;
+        }
+
+        static void Put(byte[] b, int o, int v) { for (int i = 0; i < 4; i++) b[o + i] = (byte)(v >> (8 * i)); }
+
+        /// To be called last: the list of ruler limits may have moved.
+        public static void Apply(byte[] exe)
+        {
+            int table = BitConverter.ToInt32(exe, 0x257167), h = Header(exe);
+            for (int i = 0; i < Code.Length / 2; i++) exe[At + i] = Convert.ToByte(Code.Substring(2 * i, 2), 16);
+            Put(exe, At + TableAt, table);
+            for (int k = 0; k < Places.Length; k++) { int o = Places[k] - 0x400000; exe[o] = (byte)(k == 0 ? 0xE8 : 0xE9); Put(exe, o + 1, Targets[k] - (Places[k] + 5)); for (int i = 5; i < Old[k].Length / 2; i++) exe[o + i] = 0x90; }
+            exe[h + 39] |= 0x20;   // the section may hold code
+            Put(exe, h + 8, Math.Max(BitConverter.ToInt32(exe, h + 8), At + Room - BitConverter.ToInt32(exe, h + 20)));
+        }
     }
 }

@@ -49,7 +49,7 @@ City 29 Owner = 11
 Item 5 Owner = 448
 ```
 
-- **Tables:** `Scenario`, `Officer` (0-649), `Faction` (0-26), `City` (0-50), `Item` (0-79), `Emperor` (0).
+- **Tables:** `Scenario`, `Officer` (0-649), `Faction` (0-20 rulers, 21-26 tribes, 27-50 additional rulers), `City` (0-50), `Item` (0-79), `Emperor` (0).
 - **Fields:** the names the scenario editor writes. To find the one you need, change the value in the editor, save, and look in the file.
   Strength is `STR`; `WAR`, its name before translation patch 1.6.4, still works.
 - **Values:** plain numbers (decimal or `0x` hex). References are slot / index numbers, `-1` = none. Packed
@@ -71,7 +71,7 @@ A new scenario shown after the ten original ones. The scenario editor (`San6WPK_
 ```
 Base = 1                             ; scenario file it starts from: 1-7 or 16-18
 Title = Brothers of Zhuo             ; up to 30 plain letters, digits and punctuation
-Rulers = 12                          ; optional, worked out automatically
+Rulers = 12                          ; optional, up to 18; leave it out, it is worked out automatically
 Events = Off                         ; optional: no historical events (default On)
 Intro = Off                          ; optional: no opening story for the player's ruler (default On)
 EmperorName = Zhuge Liang            ; optional: an emperor of your own, up to 12 letters, digits, spaces and . , ' ( ) -
@@ -86,6 +86,20 @@ Officer 448 Force = 11               ; then normal change lines
   name as a code of 4 letters and adds the full name to the name dictionary in `San6WPK_MOD.exe`. This also repairs names of
   5-8 letters in scenarios made before. With the mod switched off, a save of that scenario shows the code (such as `~a1b`).
 - Saves made in an added scenario also load in the unmodded English game, but `Events`, `Intro` and `Ageless` only work with the mod on.
+
+## More than 21 rulers
+
+A scenario that uses a faction from 27 to 50 needs the setting **51 factions** at the bottom of the Mods window. The launcher
+marks it [51] and offers to turn the setting on when you tick the mod. The scenario editor uses these numbers by itself once
+0-20 are taken.
+
+- With the setting on, there is room for relations between all 51 factions (`Faction 27 Rel 4 = 20`, `Rel 0`-`Rel 50`).
+- With more than 18 rulers, the Select Ruler window has pages. This does not need the setting: 19 to 21 rulers get two pages.
+- The games have their own saves in `Documents\KOEI\RTK VI Enhanced`. A normal save can be imported there, not the other way round.
+- The flags of the additional factions are in `SAN6F51.S6`, which the launcher writes.
+
+Game rules are not part of a mod. The launcher keeps the player's own in `San6WPK_EN_Rules.ini` and puts them into
+`San6WPK_MOD.exe` together with the mods.
 
 ## Portraits (`Portraits\*.png`)
 

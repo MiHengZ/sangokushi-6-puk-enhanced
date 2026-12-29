@@ -12,7 +12,7 @@ namespace San6Launcher
 {
     sealed class EditorScenario
     {
-        public const int Officers = 650, NamedOfficers = 550, Cities = 51, RealCities = 45, Factions = 27, PlayableFactions = 21, Items = 80;
+        public const int Officers = 650, NamedOfficers = 550, Cities = 51, RealCities = 45, Factions = Factions51.Count, PlayableFactions = Factions51.Rulers, Items = 80;
         public const int Serving = 0, Free = 1, Undiscovered = 2, NotYet = 3, Captive = 4, Dead = 5;
 
         public string GameDir, Title = "New Scenario";
@@ -55,7 +55,7 @@ namespace San6Launcher
         {
             EditorScenario s = new EditorScenario();
             s.GameDir = gameDir; s.BaseFile = baseFile; s.Title = title;
-            s.Stock = ModEngine.ReadStock(gameDir, baseFile);
+            s.Stock = ModEngine.Widen(ModEngine.ReadStock(gameDir, baseFile));      // room for 51 factions; only used ones are saved
             s.B = (byte[])s.Stock.Clone();
             return s;
         }
@@ -173,6 +173,8 @@ namespace San6Launcher
 
         public int Ruler(int f) { return Fac(f, "Ruler"); }
         public bool Exists(int f) { return f >= 0 && f < Factions && Ruler(f) >= 0; }
+        /// More rulers than the game has room for: the scenario needs the setting "51 factions".
+        public bool Wide { get { for (int f = Factions51.Stock; f < Factions; f++) if (Exists(f)) return true; return false; } }
         public int Owner(int c) { return c < 0 ? -1 : City(c, "Owner"); }
         public int Capital(int f) { return Fac(f, "Capital"); }
         public int Status(int o) { return Off(o, "Status"); }
@@ -314,8 +316,8 @@ namespace San6Launcher
             error = null;
             if (IsRuler(r)) { error = OfficerName(r) + " already rules a faction."; return -1; }
             int f = -1;
-            for (int i = 0; i < PlayableFactions && f < 0; i++) if (!Exists(i)) f = i;
-            if (f < 0) { error = "All " + PlayableFactions + " faction slots are used."; return -1; }
+            for (int i = 0; i < Factions && f < 0; i++) if (Factions51.IsRuler(i) && !Exists(i)) f = i;
+            if (f < 0) { error = "All " + (PlayableFactions + Factions51.Extra) + " faction slots are used."; return -1; }
             int old = Owner(c);
             if (old >= 0 && CitiesOf(old).Count == 1) { error = CityName(c) + " is the last city of " + FactionName(old) + ". Remove that faction first."; return -1; }
             if (old >= 0) { error = SetOwner(c, -1); if (error != null) return -1; }
@@ -454,7 +456,7 @@ namespace San6Launcher
                 for (int o = 0; o < NamedOfficers; o++)
                 {
                     int f = ModEngine.GetField(b, F("Officer", "Force"), o), st = ModEngine.GetField(b, F("Officer", "Status"), o), lord = ModEngine.GetField(b, F("Officer", "Debut Lord"), o);
-                    if (st == Serving && f >= 0 && f < Factions) lord = ModEngine.GetField(b, F("Faction", "Ruler"), f);
+                    if (st == Serving && f >= 0 && f < Factions51.Stock) lord = ModEngine.GetField(b, F("Faction", "Ruler"), f);
                     if (lord < 0 || lord == o) continue;
                     int k; n[o].TryGetValue(lord, out k); n[o][lord] = k + 1;
                 }
@@ -469,7 +471,7 @@ namespace San6Launcher
         {
             List<int> all = Absent(); List<int>[] lords = join ? HistoricalLords() : null;
             Dictionary<int, int> size = new Dictionary<int, int>(); for (int c = 0; c < Cities; c++) size[c] = OfficersIn(c).Count;
-            List<int> rulers = FactionList().FindAll(f => f < PlayableFactions).ConvertAll(f => Ruler(f));
+            List<int> rulers = FactionList().FindAll(Factions51.IsRuler).ConvertAll(f => Ruler(f));
             foreach (int o in all)
             {
                 int home = Status(o) == NotYet && Off(o, "Debut City") >= 0 ? Off(o, "Debut City") : CityOf(o), lord = -1;
@@ -528,16 +530,18 @@ namespace San6Launcher
             for (int f = 0; f < Factions; f++)
             {
                 if (!Exists(f)) { foreach (int c in CitiesOf(f)) l.Add("! " + CityName(c) + " belongs to a faction that does not exist."); continue; }
-                if (f < PlayableFactions) playable++;
+                if (Factions51.IsRuler(f)) playable++;
                 int r = Ruler(f); string n = FactionName(f);
                 if (Status(r) != Serving || ForceOf(r) != f) l.Add("! " + n + ": the ruler does not belong to the faction.");
                 if (CitiesOf(f).Count == 0) l.Add("! " + n + " has no city.");
                 else if (Owner(Capital(f)) != f) l.Add("! " + n + ": the capital " + CityName(Capital(f)) + " belongs to someone else.");
-                if (f >= 18 && f < PlayableFactions) l.Add(n + " is faction number " + f + ". Only the first 18 can be chosen by the player.");
-                if (f < PlayableFactions && !ageless && Year - Off(r, "Born") < 12) l.Add(n + " is only " + (Year - Off(r, "Born")) + " years old.");
+                if (Factions51.IsRuler(f) && !ageless && Year - Off(r, "Born") < 12) l.Add(n + " is only " + (Year - Off(r, "Born")) + " years old.");
             }
             if (playable == 0) l.Add("! There is no faction to play.");
-            if (ModEngine.AutoRulers(B, BaseFile) > 15) l.Add("With more than 15 selectable factions there is less room for New Ruler buttons.");
+            if (Wide) l.Add("There are more than 21 rulers: the scenario needs the setting \"51 factions\" (launcher, Mods window).");
+            int shown = ModEngine.AutoRulers(B, BaseFile);
+            if (shown > ModEngine.PageRulers) l.Add(string.Format("{0} rulers: the Select Ruler window shows them on several pages, and its three New Ruler buttons turn the pages.", shown));
+            else if (shown > 15) l.Add("With more than 15 selectable factions there is less room for New Ruler buttons.");
             for (int o = 0; o < NamedOfficers; o++)
             {
                 int st = Status(o);
@@ -555,7 +559,7 @@ namespace San6Launcher
             if (EmperorKind != NoEmperor) { string p = PortraitProblem(EmperorPortrait, own); if (p != null) l.Add("! The Emperor" + p); }
             if (EmperorKind == OtherEmperor) { string p = ModEngine.CheckEmperorName(EmperorName); if (p != null) l.Add("! " + p); }
             if (Owner(EmperorCity) < 0) l.Add((EmperorKind == NoEmperor ? "The imperial capital " : "The Emperor lives in ") + CityName(EmperorCity) + (EmperorKind == NoEmperor ? " has no owner." : ", which has no owner."));
-            for (int f = 0; f < PlayableFactions; f++) if (Exists(f) && Fac(f, "Title") < 3 && State(f).Length == 0) l.Add(FactionName(f) + " is " + EditorData.Titles[Fac(f, "Title")] + " but has no state name.");
+            for (int f = 0; f < Factions; f++) if (Factions51.IsRuler(f) && Exists(f) && Fac(f, "Title") < 3 && State(f).Length == 0) l.Add(FactionName(f) + " is " + EditorData.Titles[Fac(f, "Title")] + " but has no state name.");
             for (int c = 0; c < Cities; c++) if (Owner(c) >= 0 && Exists(Owner(c)) && OfficersIn(c).FindAll(o => Status(o) == Serving).Count == 0)
                 l.Add(CityName(c) + " (" + FactionName(Owner(c)) + ") has no officers.");
             l.Sort((a, b) => (b.StartsWith("!") ? 1 : 0) - (a.StartsWith("!") ? 1 : 0));
